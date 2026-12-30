@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# After setup.sh: boot iOS, then install and open the two versions of the sample app and measure frames.
+#   BEFORE_APP=/path/BootTrial.app AFTER_APP=/path/BootTrial.app bash trial.sh
+# Without the apps it stops after the iOS boot.
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=common.sh
+. "$HERE/common.sh"
+
+BUNDLE_ID=org.example.boottrial
+BEFORE_APP=${BEFORE_APP:-}
+AFTER_APP=${AFTER_APP:-}
+DEV=
+
+[ -x "$X86SIM_CI_DIR/bin/x86sim" ] || die "run setup.sh first"
+mkdir -p "$EVIDENCE"
+rm -f "$EVIDENCE/result.txt"
+start_sampler trial
+
+finish() {
+	local rc=$?
+	trap - EXIT
+	"$CI" down >/dev/null 2>&1 || true
+	stop_sampler
+	report
+	exit $rc
+}
+trap finish EXIT
+
+verdict() { echo "$1: $2" | tee -a "$EVIDENCE/result.txt" >&2; }
+
+report() {
+	{
+		echo "== timings (seconds)"; cat "$EVIDENCE/timings.csv" 2>/dev/null
+		echo "== peaks"
+		awk -F, '$2>c {c=$2} $3>m {m=$3} $4>d {d=$4} {s+=$2; n++} END {if (n) printf "cpu_peak=%d%% cpu_avg=%d%% ram_peak=%dMiB disk_peak=%dMiB\n", c, s/n, m, d}' "$EVIDENCE"/resources-*.csv
+		echo "== frames"; cat "$EVIDENCE"/fps-*.txt 2>/dev/null
+		echo "== result"; cat "$EVIDENCE/result.txt" 2>/dev/null
+	} > "$EVIDENCE/report.txt" 2>/dev/null || true
+	cat "$EVIDENCE/report.txt" >&2
+}
+
+launched() { grep -qF "$BUNDLE_ID" <<< "$(sim --phone "$DEV" ps 2>/dev/null)"; }
+
+fps() { sim --phone "$DEV" fps 15 > "$EVIDENCE/fps-$1.txt" 2>&1 || true; }
+
+# shot NAME APP: install that version, open it, let the screen settle, keep its picture and accessibility tree
+shot() {
+	sim --phone "$DEV" terminate "$BUNDLE_ID" >/dev/null 2>&1 || true
+	sim --phone "$DEV" install "$2" || return 1
+	sim --phone "$DEV" launch "$BUNDLE_ID" || return 1
+	sleep 5
+	sim --phone "$DEV" wait still 60 || true
+	sim --phone "$DEV" screenshot "$EVIDENCE/$1.png" || return 1
+	sim --phone "$DEV" snapshot > "$EVIDENCE/$1.tree.txt" 2>&1 || true
+	launched
+}
+
+if step boot-ios "$CI" boot 1; then verdict 1-ios-boots PASS; else verdict 1-ios-boots FAIL; exit 1; fi
+DEV=$(sim pool status --pool "$X86SIM_CI_POOL" --json | jq -r '[.members[] | select(.ready) | .phone][0] // ""')
+[ -n "$DEV" ] || die "no ready device"
+sim --phone "$DEV" screenshot "$EVIDENCE/home.png"
+sim --phone "$DEV" status_bar override --time 9:41 || true
+
+
+if [ -z "$BEFORE_APP" ] || [ -z "$AFTER_APP" ]; then say "no sample app given: stopping after the iOS boot"; exit 0; fi
+if step before shot before "$BEFORE_APP"; then verdict 2-app-opens PASS; else verdict 2-app-opens FAIL; exit 1; fi
+
+# Frames are only drawn while something moves, so scroll the list during the measurement.
+(
+	end=$((SECONDS + 18))
+	while [ $SECONDS -lt $end ]; do
+		sim --phone "$DEV" swipe "200,650" "200,250" >/dev/null 2>&1 || true
+		sim --phone "$DEV" swipe "200,250" "200,650" >/dev/null 2>&1 || true
+	done
+) &
+mover=$!
+fps scroll
+wait "$mover" || true
+
+if ! step after shot after "$AFTER_APP"; then
+	verdict 3-before-after FAIL
+elif grep -q "from BEFORE" "$EVIDENCE/before.tree.txt" && grep -q "from AFTER" "$EVIDENCE/after.tree.txt" &&
+	! cmp -s "$EVIDENCE/before.png" "$EVIDENCE/after.png"; then
+	verdict 3-before-after PASS
+else
+	verdict 3-before-after "FAIL (the two screens do not show the change)"
+fi
