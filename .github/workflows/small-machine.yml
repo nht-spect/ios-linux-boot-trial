@@ -1,0 +1,103 @@
+name: Small machine trial
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: small-machine
+  cancel-in-progress: false
+
+jobs:
+  sample-app:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash sample-app/build.sh "$RUNNER_TEMP/out" && tar -C "$RUNNER_TEMP/out" -czf sample-app.tgz before after
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sample-app
+          path: sample-app.tgz
+          retention-days: 5
+
+  # iOS is installed with the whole runner, then the saved state is started inside smaller limits on the same machine.
+  run-saved-state:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      TRIAL_EVIDENCE: ${{ github.workspace }}/evidence
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find room for iOS
+        run: echo "TRIAL_ROOT=$(bash scripts/pick-disk.sh)" >> "$GITHUB_ENV"
+      - name: Install with the whole machine
+        run: bash scripts/setup.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sample-app
+          path: sample
+      - name: Unpack the sample app
+        run: |
+          tar -xzf sample/sample-app.tgz -C sample
+          echo "BEFORE_APP=$PWD/sample/before/BootTrial.app" >> "$GITHUB_ENV"
+          echo "AFTER_APP=$PWD/sample/after/BootTrial.app" >> "$GITHUB_ENV"
+      - name: 2 CPUs, 4 GB
+        continue-on-error: true
+        timeout-minutes: 40
+        run: TRIAL_POOL=small bash scripts/capped.sh 2cpu-4gb 0-1 4G bash scripts/trial.sh
+      - name: 2 CPUs, 8 GB
+        continue-on-error: true
+        timeout-minutes: 40
+        run: TRIAL_POOL=middle bash scripts/capped.sh 2cpu-8gb 0-1 8G bash scripts/trial.sh
+      - name: 4 CPUs, no memory limit, for comparison
+        continue-on-error: true
+        timeout-minutes: 40
+        run: TRIAL_POOL=whole bash scripts/capped.sh 4cpu-all 0-3 infinity bash scripts/trial.sh
+      - name: Print the evidence
+        if: always()
+        run: bash scripts/print-evidence.sh
+      # Only our own measurements and screenshots; nothing of the downloaded iOS files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence
+          path: |
+            evidence/**/*.txt
+            evidence/**/*.csv
+            evidence/**/*.png
+          retention-days: 14
+
+  # The same limits from the start: download, unpack, pre-translate and first boot.
+  install-small:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      TRIAL_EVIDENCE: ${{ github.workspace }}/evidence
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find room for iOS
+        run: echo "TRIAL_ROOT=$(bash scripts/pick-disk.sh)" >> "$GITHUB_ENV"
+      - name: Install inside 2 CPUs and 4 GB
+        run: MIN_CPUS=2 bash scripts/capped.sh install-2cpu-4gb 0-1 4G bash scripts/setup.sh
+      - name: Print the evidence
+        if: always()
+        run: bash scripts/print-evidence.sh
+      # Only our own measurements and screenshots; nothing of the downloaded iOS files.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-install
+          path: |
+            evidence/**/*.txt
+            evidence/**/*.csv
+            evidence/**/*.png
+          retention-days: 14

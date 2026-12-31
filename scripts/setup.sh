@@ -23,7 +23,7 @@ check_host() {
 	mem=$(awk '/^MemTotal/ {printf "%d", $2/1048576}' /proc/meminfo)
 	disk=$(df -Pk "$(existing_parent "$ROOT")" | awk 'NR==2 {printf "%d", $4/1048576}')
 	say "host: $cpus vCPU, $mem GiB RAM, $disk GiB free for $ROOT, kernel $(uname -r)"
-	[ "$cpus" -ge 4 ] || { say "FAIL: at least 4 vCPU"; bad=1; }
+	[ "$cpus" -ge "${MIN_CPUS:-4}" ] || { say "FAIL: at least ${MIN_CPUS:-4} vCPU"; bad=1; }
 	[ "$mem" -ge 14 ] || { say "FAIL: a 16 GB machine is the smallest this trial covers"; bad=1; }
 	# x86Sim asks for 45 GB free while it unpacks iOS; the rest is for x86Sim itself and the evidence
 	[ -d "$X86SIM_DATA/runtimes" ] || [ "$disk" -ge 50 ] || { say "FAIL: 50 GiB free needed"; bad=1; }

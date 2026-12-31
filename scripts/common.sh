@@ -5,7 +5,7 @@ EVIDENCE=${TRIAL_EVIDENCE:-$ROOT/evidence}
 # shellcheck disable=SC2034 # used by the scripts that source this file
 CI=$ROOT/x86sim-ci.sh
 export X86SIM_DATA=$ROOT/data X86SIM_CACHE=$ROOT/cache X86SIM_CI_DIR=$ROOT/ci
-export X86SIM_CI_RUNTIME=24B8117 X86SIM_CI_MODEL="iPhone 17 Pro" X86SIM_CI_POOL=trial X86SIM_CI_BASE=trial-base
+export X86SIM_CI_RUNTIME=24B8117 X86SIM_CI_MODEL="iPhone 17 Pro" X86SIM_CI_POOL=${TRIAL_POOL:-trial} X86SIM_CI_BASE=trial-base
 # 1x draws 402x874 (cheapest), fast draws 804x1748
 export X86SIM_CI_FIDELITY=${FIDELITY:-fast}
 SAMPLER_PID=

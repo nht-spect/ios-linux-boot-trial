@@ -45,12 +45,22 @@ launched() { grep -qF "$BUNDLE_ID" <<< "$(sim --phone "$DEV" ps 2>/dev/null)"; }
 
 fps() { sim --phone "$DEV" fps 15 > "$EVIDENCE/fps-$1.txt" 2>&1 || true; }
 
-# shot NAME APP: install that version, open it, let the screen settle, keep its picture and accessibility tree
+# opened TEXT: the app shows TEXT, read from the accessibility tree (one read takes about 2 s)
+opened() {
+	local end=$((SECONDS + 180))
+	while [ $SECONDS -lt $end ]; do
+		if grep -q "$1" <<< "$(sim --phone "$DEV" snapshot 2>/dev/null)"; then return 0; fi
+		sleep 0.5
+	done
+	return 1
+}
+open_app() { sim --phone "$DEV" launch "$BUNDLE_ID" && opened "$1"; }
+
+# shot NAME APP TEXT: install that version, open it until TEXT shows, keep its picture and accessibility tree
 shot() {
 	sim --phone "$DEV" terminate "$BUNDLE_ID" >/dev/null 2>&1 || true
-	sim --phone "$DEV" install "$2" || return 1
-	sim --phone "$DEV" launch "$BUNDLE_ID" || return 1
-	sleep 5
+	step "$1-install" sim --phone "$DEV" install "$2" || return 1
+	step "$1-open" open_app "$3" || return 1
 	sim --phone "$DEV" wait still 60 || true
 	sim --phone "$DEV" screenshot "$EVIDENCE/$1.png" || return 1
 	sim --phone "$DEV" snapshot > "$EVIDENCE/$1.tree.txt" 2>&1 || true
@@ -79,7 +89,7 @@ sim --phone "$DEV" status_bar override --time 9:41 || true
 
 
 if [ -z "$BEFORE_APP" ] || [ -z "$AFTER_APP" ]; then say "no sample app given: stopping after the iOS boot"; exit 0; fi
-if step before shot before "$BEFORE_APP"; then verdict 2-app-opens PASS; else verdict 2-app-opens FAIL; exit 1; fi
+if step before shot before "$BEFORE_APP" "from BEFORE"; then verdict 2-app-opens PASS; else verdict 2-app-opens FAIL; exit 1; fi
 
 # Frames are only drawn while something moves, so scroll the list during the measurement.
 (
@@ -93,7 +103,7 @@ mover=$!
 fps scroll
 wait "$mover" || true
 
-if ! step after shot after "$AFTER_APP"; then
+if ! step after shot after "$AFTER_APP" "from AFTER"; then
 	verdict 3-before-after FAIL
 elif grep -q "from BEFORE" "$EVIDENCE/before.tree.txt" && grep -q "from AFTER" "$EVIDENCE/after.tree.txt" &&
 	! cmp -s "$EVIDENCE/before.png" "$EVIDENCE/after.png"; then
