@@ -62,6 +62,9 @@ jobs:
             cat evidence/versions.txt evidence/disk-after-setup-mb.txt evidence/report.txt || cat evidence/timings.csv || true
             echo '```'
           } 2>/dev/null >> "$GITHUB_STEP_SUMMARY"
+      - name: Print the evidence
+        if: always()
+        run: bash scripts/print-evidence.sh
       # Only our own measurements and screenshots; nothing of the downloaded iOS files.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

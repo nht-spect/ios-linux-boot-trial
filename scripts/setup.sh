@@ -59,5 +59,7 @@ printf 'x86sim=%s\nappimage_sha256=%s\nios_runtime=%s\nkernel=%s\ncpu=%s\n' "$TA
 step install-x86sim "$CI" install "$img"
 # About 8 GB from Apple, unpacked to about 30 GB, then one boot to the home screen that is kept as a saved state.
 step prepare-ios "$CI" prepare
-du -sm "$X86SIM_DATA" "$X86SIM_CACHE" "$X86SIM_CI_DIR" > "$EVIDENCE/disk-after-setup-mb.txt"
+# Informational only: the install keeps a few directories only root can read, so a partial total must not stop the trial.
+# shellcheck disable=SC2024 # the report file belongs to the ordinary user
+sudo -n du -sm "$X86SIM_DATA" "$X86SIM_CACHE" "$X86SIM_CI_DIR" > "$EVIDENCE/disk-after-setup-mb.txt" || true
 say "setup done; timings in $EVIDENCE/timings.csv"
