@@ -9,8 +9,7 @@ TAG=v0.23.0
 CI_SHA256=8dcd04236a934381b683703d343ae8c610a5ffb83f19ed7ef3f9aee2f444d4cd
 APPIMAGE_URL=https://github.com/x86sim/x86sim/releases/download/$TAG/x86sim-${TAG#v}-x86_64.AppImage
 APPIMAGE_BYTES=244201976
-# Set this from the first run's versions.txt so later installs must match it byte for byte.
-APPIMAGE_SHA256=${APPIMAGE_SHA256:-}
+APPIMAGE_SHA256=dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=common.sh

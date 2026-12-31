@@ -56,6 +56,16 @@ shot() {
 	launched
 }
 
+# x86Sim refuses to boot while the 1-minute load is at or above twice the CPUs, and setup.sh has just kept them busy.
+settle() {
+	local end=$((SECONDS + 600))
+	while [ $SECONDS -lt $end ]; do
+		awk -v c="$(nproc)" '{exit !($1 < c / 2)}' /proc/loadavg && return 0
+		sleep 5
+	done
+	say "load is still $(cut -d' ' -f1 /proc/loadavg)"
+}
+step settle settle
 if step boot-ios "$CI" boot 1; then verdict 1-ios-boots PASS; else verdict 1-ios-boots FAIL; exit 1; fi
 DEV=$(sim pool status --pool "$X86SIM_CI_POOL" --json | jq -r '[.members[] | select(.ready) | .phone][0] // ""')
 [ -n "$DEV" ] || die "no ready device"
