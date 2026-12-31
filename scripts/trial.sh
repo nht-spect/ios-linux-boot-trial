@@ -20,6 +20,7 @@ start_sampler trial
 finish() {
 	local rc=$?
 	trap - EXIT
+	[ $rc = 0 ] || tail -n 60 "$X86SIM_DATA/var/device-a64-$DEV/data/var/log/x86sim-openurl.log" > "$EVIDENCE/device-log.txt" 2>/dev/null || true
 	"$CI" down >/dev/null 2>&1 || true
 	stop_sampler
 	report
@@ -67,8 +68,12 @@ settle() {
 }
 step settle settle
 if step boot-ios "$CI" boot 1; then verdict 1-ios-boots PASS; else verdict 1-ios-boots FAIL; exit 1; fi
-DEV=$(sim pool status --pool "$X86SIM_CI_POOL" --json | jq -r '[.members[] | select(.ready) | .phone][0] // ""')
+# A pool keeps its free devices frozen; taking one thaws it and keeps it ours for the TTL.
+DEV=$(sim pool take --pool "$X86SIM_CI_POOL" --ttl 7200 | tail -1)
 [ -n "$DEV" ] || die "no ready device"
+# the home screen was frozen the moment it appeared: let it finish drawing its icons
+sleep 20
+sim --phone "$DEV" wait still 60 || true
 sim --phone "$DEV" screenshot "$EVIDENCE/home.png"
 sim --phone "$DEV" status_bar override --time 9:41 || true
 
